@@ -56,6 +56,7 @@ struct RISCVVirtState {
     int fdt_size;
     bool have_aclint;
     RISCVVirtAIAType aia_type;
+    bool eic770x_mode;
     int aia_guests;
     char *oem_id;
     char *oem_table_id;
@@ -88,11 +89,18 @@ enum {
     VIRT_PLATFORM_BUS,
     VIRT_PCIE_ECAM,
     VIRT_IOMMU_SYS,
+    VIRT_GPIO,
+    VIRT_SPI,
+    VIRT_EIC_UART0,
+    VIRT_EIC_SYSCRG,
 };
 
 enum {
     UART0_IRQ = 10,
     RTC_IRQ = 11,
+    GPIO_IRQ = 12,
+    SPI_IRQ = 28,
+    EIC_UART0_IRQ = 96,
     VIRTIO_IRQ = 1, /* 1 to 8 */
     VIRTIO_COUNT = 8,
     PCIE_IRQ = 0x20, /* 32 to 35 */
@@ -103,7 +111,7 @@ enum {
 #define VIRT_PLATFORM_BUS_NUM_IRQS 32
 
 #define VIRT_IRQCHIP_NUM_MSIS 255
-#define VIRT_IRQCHIP_NUM_SOURCES 96
+#define VIRT_IRQCHIP_NUM_SOURCES 128
 #define VIRT_IRQCHIP_NUM_PRIO_BITS 3
 #define VIRT_IRQCHIP_MAX_GUESTS_BITS 3
 #define VIRT_IRQCHIP_MAX_GUESTS ((1U << VIRT_IRQCHIP_MAX_GUESTS_BITS) - 1U)

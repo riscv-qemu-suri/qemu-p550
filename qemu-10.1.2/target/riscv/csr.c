@@ -5809,7 +5809,41 @@ static RISCVException write_jvt(CPURISCVState *env, int csrno,
  * Control and Status Register function table
  * riscv_csr_operations::predicate() must be provided for an implemented CSR
  */
+
+static RISCVException any_m_mode(CPURISCVState *env, int csrno)
+{
+    if (env->priv < PRV_M) {
+        return RISCV_EXCP_ILLEGAL_INST;
+    }
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException read_sifive_custom(CPURISCVState *env, int csrno,
+                                         target_ulong *val)
+{
+    *val = 0;
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException write_sifive_custom(CPURISCVState *env, int csrno,
+                                          target_ulong val)
+{
+    return RISCV_EXCP_NONE;
+}
+
 riscv_csr_operations csr_ops[CSR_TABLE_SIZE] = {
+    /* SiFive / ESWIN P550 custom M-mode CSRs */
+    [0x7c0] = { "mbpm",            any_m_mode, read_sifive_custom, write_sifive_custom },
+    [0x7c1] = { "mfeaturedisable", any_m_mode, read_sifive_custom, write_sifive_custom },
+    [0x7c2] = { "msifive_7c2",     any_m_mode, read_sifive_custom, write_sifive_custom },
+    [0x7c3] = { "msifive_7c3",     any_m_mode, read_sifive_custom, write_sifive_custom },
+    [0x7c4] = { "msifive_7c4",     any_m_mode, read_sifive_custom, write_sifive_custom },
+    [0x7d0] = { "msifive_7d0",     any_m_mode, read_sifive_custom, write_sifive_custom },
+    [0x7d1] = { "msifive_7d1",     any_m_mode, read_sifive_custom, write_sifive_custom },
+    [0x7f0] = { "msifive_7f0",     any_m_mode, read_sifive_custom, write_sifive_custom },
+    [0x7f1] = { "msifive_7f1",     any_m_mode, read_sifive_custom, write_sifive_custom },
+    [0x7f2] = { "msifive_7f2",     any_m_mode, read_sifive_custom, write_sifive_custom },
+
     /* User Floating-Point CSRs */
     [CSR_FFLAGS]   = { "fflags",   fs,     read_fflags,  write_fflags },
     [CSR_FRM]      = { "frm",      fs,     read_frm,     write_frm    },
