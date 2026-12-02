@@ -1,0 +1,313 @@
+
+root@446a4232eab2:/develop/keystone# make run-p550
+ >>>  (INF) Starting QEMU in EIC7700X mode from P550 SPI Flash bootchain
+/develop/scripts/swtpm.sh
+dd if=/dev/zero of=/tmp/spi_flash.img bs=1M count=16
+16+0 records in
+16+0 records out
+16777216 bytes (17 MB, 16 MiB) copied, 0.0649866 s, 258 MB/s
+dd if=/develop/keystone/bootloader_ddr5_secboot.bin of=/tmp/spi_flash.img conv=notrunc
+8479+1 records in
+8479+1 records out
+4341288 bytes (4.3 MB, 4.1 MiB) copied, 0.0219775 s, 198 MB/s
+/develop/qemu-10.1.2/build/qemu-system-riscv64 \
+        -m  32g -smp  4 -nographic \
+        -M virt,eic770x=on,acpi=off,aia=none \
+        -bios /opt/riscv/fw_payload.bin  \
+        -drive if=mtd,file=/tmp/spi_flash.img,format=raw \
+        -chardev socket,id=chrtpm,path=/tmp/emulated_tpm/swtpm-sock \
+        -tpmdev emulator,id=tpm0,chardev=chrtpm \
+        -global tpm-tis-spi.tpmdev=tpm0 \
+        -virtfs local,path=/opt/riscv,mount_tag=host,security_model=none
+
+OpenSBI v1.6
+   ____                    _____ ____ _____
+  / __ \                  / ____|  _ \_   _|
+ | |  | |_ __   ___ _ __ | (___ | |_) || |
+ | |  | | '_ \ / _ \ '_ \ \___ \|  _ < | |
+ | |__| | |_) |  __/ | | |____) | |_) || |_
+  \____/| .__/ \___|_| |_|_____/|____/_____|
+        | |
+        |_|
+
+[SM] Initializing ... hart [3]
+[SM] Keystone security monitor has been initialized!
+00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+Platform Name               : ESWIN EIC770X
+Platform Features           : none
+Platform HART Count         : 4
+Platform IPI Device         : aclint-mswi
+Platform Timer Device       : aclint-mtimer @ 1000000Hz
+Platform Console Device     : uart8250
+Platform HSM Device         : ---
+Platform PMU Device         : ---
+Platform Reboot Device      : eswin_eic770x_reset
+Platform Shutdown Device    : eswin_eic770x_reset
+Platform Suspend Device     : ---
+Platform CPPC Device        : ---
+Firmware Base               : 0x80000000
+Firmware Size               : 368 KB
+Firmware RW Offset          : 0x40000
+Firmware RW Size            : 112 KB
+Firmware Heap Offset        : 0x50000
+Firmware Heap Size          : 48 KB (total), 3 KB (reserved), 14 KB (used), 31 KB (free)
+Firmware Scratch Size       : 4096 B (total), 472 B (used), 3624 B (free)
+Runtime SBI Version         : 2.0
+Standard SBI Extensions     : ,time,rfnc,ipi,base,hsm,srst,pmu,dbcn,legacy
+Experimental SBI Extensions : fwft,dbtr,sse
+
+Domain0 Name                : root
+Domain0 Boot HART           : 3
+Domain0 HARTs               : 0*,1*,2*,3*
+Domain0 Region00            : 0x0000000002008000-0x000000000200bfff M: (I,R,W) S/U: ()
+Domain0 Region01            : 0x0000000002000000-0x0000000002007fff M: (I,R,W) S/U: ()
+Domain0 Region02            : 0x0000000080040000-0x000000008005ffff M: (R,W) S/U: ()
+Domain0 Region03            : 0x0000000080000000-0x000000008003ffff M: (R,X) S/U: ()
+Domain0 Region04            : 0x0000001000000000-0x0000007fffffffff M: () S/U: ()
+Domain0 Region05            : 0x0000000020000000-0x000000003fffffff M: () S/U: ()
+Domain0 Region06            : 0x0000000000000000-0xffffffffffffffff M: () S/U: (R,W,X)
+Domain0 Next Address        : 0x0000000080200000
+Domain0 Next Arg1           : 0x00000000f8000000
+Domain0 Next Mode           : S-mode
+Domain0 SysReset            : yes
+Domain0 SysSuspend          : yes
+
+Boot HART ID                : 3
+Boot HART Domain            : root
+Boot HART Priv Version      : v1.12
+Boot HART Base ISA          : rv64imafdch
+Boot HART ISA Extensions    : sstc,zicntr,zihpm,sdtrig
+Boot HART PMP Count         : 16
+Boot HART PMP Granularity   : 2 bits
+Boot HART PMP Address Bits  : 54
+Boot HART MHPM Info         : 16 (0x0007fff8)
+Boot HART Debug Triggers    : 2 triggers
+Boot HART MIDELEG           : 0x0000000000001666
+Boot HART MEDELEG           : 0x0000000000f00509
+
+
+U-Boot 2024.01 (Feb 10 2025 - 07:38:29 +0000)
+
+CPU:   rv64imafdc_zba_zbb
+Model: SiFive HiFive Premier P550
+DRAM:  32 GiB (effective 16 GiB)
+Core:  143 devices, 31 uclasses, devicetree: separate
+Warning: Device tree includes old 'u-boot,dm-' tags: please fix by 2023.07!
+MMC:   sdhci@50450000: 0, sd@50460000: 1
+Loading Environment from SPIFlash... es_spi spi@51800000: max-frequency=4800000
+chan enable file!
+jedec_spi_nor spi-flash@0: unrecognized JEDEC id bytes: 00, 00, 00
+*** Warning - spi_flash_probe_bus_cs() failed, using default environment
+
+eswin_pcie_wait_link_up: error: wait linkup timeout
+PCIE-0: Link up (Gen0-x0, Bus0)
+pcie_dw_eswin pcie@54000000: outbound iATU is not being enabled
+[display_init]Eswin UBOOT DRM driver version: v1.0.1
+DWC HDMI TX PHY requires platform support
+In:    serial,usbkbd
+Out:   vidconsole,serial
+Err:   vidconsole,serial
+eswin_pinctrl pinctrl@0x51600080: : base 0000000051600080,  183 groups, 183 funcs
+chan enable file!
+jedec_spi_nor spi-flash@0: unrecognized JEDEC id bytes: 00, 00, 00
+I2C bus i2c@51830000 has unknown type 0xffffffff
+get_carrier_board_info: No bus 11
+chan enable file!
+jedec_spi_nor spi-flash@0: unrecognized JEDEC id bytes: 00, 00, 00
+otp_read_data, otp_read_status(remainder=1), failed.
+faild to read data, addr 3364
+Failed to check OTP FT bit, ret -1
+MMC: no card present
+Low power features will not be supported!
+Net:
+Warning: ethernet@50400000 (eth0) using random MAC address - 5a:06:b6:46:e0:12
+eth0: ethernet@50400000
+Working FDT set to ed4f6080
+starting USB...
+Bus usb1@50490000: this is not a DesignWare USB3 DRD Core
+failed to initialize core
+XHCI: failed to initialize controller
+probe failed, error -1
+No working controllers found
+No SATA device found!
+Hit any key to stop autoboot:  0
+MMC: no card present
+MMC: no card present
+No EFI system partition
+No EFI system partition
+Failed to persist EFI variables
+dw_spi spi@50810000: max-frequency=4800000
+tpm_tis_spi_probe: missing reset GPIO
+MMC: no card present
+MMC: no card present
+MMC: no card present
+MMC: no card present
+Bus usb1@50490000: this is not a DesignWare USB3 DRD Core
+failed to initialize core
+XHCI: failed to initialize controller
+probe failed, error -1
+No working controllers found
+eswin_pcie_wait_link_up: error: wait linkup timeout
+PCIE-0: Link up (Gen0-x0, Bus0)
+pcie_dw_eswin pcie@54000000: outbound iATU is not being enabled
+eswin_pcie_wait_link_up: error: wait linkup timeout
+PCIE-0: Link up (Gen0-x0, Bus0)
+pcie_dw_eswin pcie@54000000: outbound iATU is not being enabled
+scanning bus for devices...
+Rescanning SATA bus for devices...
+MMC: no card present
+MMC: no card present
+MMC: no card present
+MMC: no card present
+No bootflows found; try again with -l
+=> dm tree
+ Class     Index  Probed  Driver                Name
+-----------------------------------------------------------
+ root          0  [ + ]   root_driver           root_driver
+ simple_bus    0  [ + ]   simple_bus            |-- soc
+ pinctrl       0  [ + ]   eswin_pinctrl         |   |-- pinctrl@0x51600080
+ pinconfig     0  [   ]   pinconfig             |   |   |-- sdio0-default
+ pinconfig     1  [   ]   pinconfig             |   |   |   `-- mux
+ pinconfig     2  [   ]   pinconfig             |   |   |-- sdio1-default
+ pinconfig     3  [   ]   pinconfig             |   |   |   `-- mux
+ pinconfig     4  [   ]   pinconfig             |   |   |-- por_sel-default
+ pinconfig     5  [   ]   pinconfig             |   |   |   `-- mux
+ pinconfig     6  [   ]   pinconfig             |   |   |-- jtag0-default
+ pinconfig     7  [   ]   pinconfig             |   |   |   `-- mux
+ pinconfig     8  [   ]   pinconfig             |   |   |-- jtag1-default
+ pinconfig     9  [   ]   pinconfig             |   |   |   `-- mux
+ pinconfig    10  [   ]   pinconfig             |   |   |-- jtag2-default
+ pinconfig    11  [   ]   pinconfig             |   |   |   `-- mux
+ pinconfig    12  [   ]   pinconfig             |   |   |-- pcie-default
+ pinconfig    13  [   ]   pinconfig             |   |   |   `-- mux
+ pinconfig    14  [   ]   pinconfig             |   |   |-- hdmi-default
+ pinconfig    15  [   ]   pinconfig             |   |   |   `-- mux
+ pinconfig    16  [   ]   pinconfig             |   |   |-- rgmii0-default
+ pinconfig    17  [   ]   pinconfig             |   |   |   `-- mux
+ pinconfig    18  [   ]   pinconfig             |   |   |-- rgmii1-default
+ pinconfig    19  [   ]   pinconfig             |   |   |   `-- mux
+ pinconfig    20  [   ]   pinconfig             |   |   |-- spi2-default
+ pinconfig    21  [   ]   pinconfig             |   |   |   |-- mux1
+ pinconfig    22  [   ]   pinconfig             |   |   |   |-- conf1
+ pinconfig    23  [   ]   pinconfig             |   |   |   |-- mux2
+ pinconfig    24  [   ]   pinconfig             |   |   |   |-- conf2
+ pinconfig    25  [   ]   pinconfig             |   |   |   |-- mux3
+ pinconfig    26  [   ]   pinconfig             |   |   |   |-- conf3
+ pinconfig    27  [   ]   pinconfig             |   |   |   `-- mux4
+ pinconfig    28  [   ]   pinconfig             |   |   |-- gpio5-default
+ pinconfig    29  [   ]   pinconfig             |   |   |   |-- mux
+ pinconfig    30  [   ]   pinconfig             |   |   |   `-- conf
+ pinconfig    31  [   ]   pinconfig             |   |   |-- gpio6-default
+ pinconfig    32  [   ]   pinconfig             |   |   |   |-- mux
+ pinconfig    33  [   ]   pinconfig             |   |   |   `-- conf
+ pinconfig    34  [   ]   pinconfig             |   |   |-- gpio7-default
+ pinconfig    35  [   ]   pinconfig             |   |   |   |-- mux
+ pinconfig    36  [   ]   pinconfig             |   |   |   `-- conf
+ pinconfig    37  [   ]   pinconfig             |   |   |-- gpio13-default
+ pinconfig    38  [   ]   pinconfig             |   |   |   |-- mux
+ pinconfig    39  [   ]   pinconfig             |   |   |   `-- conf
+ pinconfig    40  [   ]   pinconfig             |   |   |-- gpio14-default
+ pinconfig    41  [   ]   pinconfig             |   |   |   |-- mux
+ pinconfig    42  [   ]   pinconfig             |   |   |   `-- conf
+ pinconfig    43  [   ]   pinconfig             |   |   |-- gpio15-default
+ pinconfig    44  [   ]   pinconfig             |   |   |   |-- mux
+ pinconfig    45  [   ]   pinconfig             |   |   |   `-- conf
+ pinconfig    46  [   ]   pinconfig             |   |   |-- gpio16-default
+ pinconfig    47  [   ]   pinconfig             |   |   |   |-- mux
+ pinconfig    48  [   ]   pinconfig             |   |   |   `-- conf
+ pinconfig    49  [   ]   pinconfig             |   |   |-- gpio21-default
+ pinconfig    50  [   ]   pinconfig             |   |   |   |-- mux
+ pinconfig    51  [   ]   pinconfig             |   |   |   `-- conf
+ pinconfig    52  [   ]   pinconfig             |   |   |-- gpio23-default
+ pinconfig    53  [   ]   pinconfig             |   |   |   |-- mux
+ pinconfig    54  [   ]   pinconfig             |   |   |   `-- conf
+ pinconfig    55  [   ]   pinconfig             |   |   |-- gpio24-default
+ pinconfig    56  [   ]   pinconfig             |   |   |   `-- mux
+ pinconfig    57  [   ]   pinconfig             |   |   |-- gpio27-default
+ pinconfig    58  [   ]   pinconfig             |   |   |   |-- mux
+ pinconfig    59  [   ]   pinconfig             |   |   |   `-- conf
+ pinconfig    60  [   ]   pinconfig             |   |   |-- gpio69-default
+ pinconfig    61  [   ]   pinconfig             |   |   |   |-- mux
+ pinconfig    62  [   ]   pinconfig             |   |   |   `-- conf
+ pinconfig    63  [   ]   pinconfig             |   |   |-- gpio76-default
+ pinconfig    64  [   ]   pinconfig             |   |   |   `-- mux
+ pinconfig    65  [   ]   pinconfig             |   |   |-- gpio84-default
+ pinconfig    66  [   ]   pinconfig             |   |   |   |-- mux
+ pinconfig    67  [   ]   pinconfig             |   |   |   `-- conf
+ pinconfig    68  [ + ]   pinconfig             |   |   |-- gpio94-default
+ pinconfig    69  [   ]   pinconfig             |   |   |   |-- mux
+ pinconfig    70  [   ]   pinconfig             |   |   |   `-- conf
+ pinconfig    71  [   ]   pinconfig             |   |   |-- gpio95-default
+ pinconfig    72  [   ]   pinconfig             |   |   |   |-- mux
+ pinconfig    73  [   ]   pinconfig             |   |   |   `-- conf
+ pinconfig    74  [ + ]   pinconfig             |   |   |-- gpio106-default
+ pinconfig    75  [   ]   pinconfig             |   |   |   |-- mux
+ pinconfig    76  [   ]   pinconfig             |   |   |   `-- conf
+ pinconfig    77  [   ]   pinconfig             |   |   |-- gpio107-default
+ pinconfig    78  [   ]   pinconfig             |   |   |   |-- mux
+ pinconfig    79  [   ]   pinconfig             |   |   |   `-- conf
+ pinconfig    80  [   ]   pinconfig             |   |   |-- gpio108-default
+ pinconfig    81  [   ]   pinconfig             |   |   |   |-- mux
+ pinconfig    82  [   ]   pinconfig             |   |   |   `-- conf
+ pinconfig    83  [   ]   pinconfig             |   |   |-- gpio109-default
+ pinconfig    84  [   ]   pinconfig             |   |   |   |-- mux
+ pinconfig    85  [   ]   pinconfig             |   |   |   `-- conf
+ pinconfig    86  [   ]   pinconfig             |   |   |-- gpio111-default
+ pinconfig    87  [   ]   pinconfig             |   |   |   |-- mux
+ pinconfig    88  [   ]   pinconfig             |   |   |   `-- conf
+ pinconfig    89  [   ]   pinconfig             |   |   `-- sata_ref_repeat_clk_p-default
+ pinconfig    90  [   ]   pinconfig             |   |       `-- mux
+ mailbox       0  [   ]   eswin_umbox           |   |-- mbox@0x50a00000
+ mailbox       1  [   ]   eswin_umbox_lpcpu     |   |-- mbox@0x50a20000
+ misc          0  [   ]   eswin_umbox_srvc      |   |-- mbox_srvc@d0
+ misc          1  [ + ]   eswin_umbox_srvc      |   |-- mbox_srvc1@d0
+ clk           0  [ + ]   eswin_eic770x_cru     |   |-- clock-controller@51828000
+ reset         0  [ + ]   eswin_reset           |   |-- reset-controller@51828000
+ pci           0  [   ]   pcie_dw_eswin         |   |-- pcie@54000000
+ ahci          0  [   ]   dwc_ahsata_eswin      |   |-- sata@0x50420000
+ serial        0  [ + ]   serial_synopsys       |   |-- serial@50900000
+ ethernet      0  [ + ]   eth_eqos              |   |-- ethernet@50400000
+ bootdev       0  [   ]   eth_bootdev           |   |   `-- ethernet@50400000.bootdev
+ mmc           0  [ + ]   eswin_emmc_sdhci_5_1  |   |-- sdhci@50450000
+ blk           0  [   ]   mmc_blk               |   |   |-- sdhci@50450000.blk
+ bootdev       1  [ + ]   mmc_bootdev           |   |   `-- sdhci@50450000.bootdev
+ mmc           1  [ + ]   eswin_sd_sdhci        |   |-- sd@50460000
+ blk           1  [   ]   mmc_blk               |   |   |-- sd@50460000.blk
+ bootdev       2  [ + ]   mmc_bootdev           |   |   `-- sd@50460000.bootdev
+ nop           0  [   ]   dwc3-generic-wrapper  |   |-- usb0@50480000
+ usb           0  [   ]   dwc3-generic-periphe  |   |   `-- dwc3@50480000
+ usb           0  [   ]   xhci_eswin            |   |-- usb1@50490000
+ display       0  [ + ]   eswin_dw_hdmi         |   |-- hdmi@502a0000
+ clk           1  [ + ]   fixed_clock           |   |-- cfgclk_200mhz
+ spi           0  [ + ]   dw_spi                |   |-- spi@50810000
+ tpm           0  [ + ]   tpm_tis_spi           |   |   `-- slb9670@1
+ rng           0  [ + ]   tpm-rng               |   |       `-- tpm-rng
+ spi           1  [ + ]   es_spi                |   |-- spi@51800000
+ spi_flash     0  [   ]   jedec_spi_nor         |   |   `-- spi-flash@0
+ i2c           0  [   ]   i2c_designware        |   |-- i2c@51830000
+ gpio          0  [ + ]   gpio_eswin            |   `-- gpio@51600000
+ gpio          1  [   ]   gpio_eswin            |       |-- A
+ gpio          2  [ + ]   gpio_eswin            |       |-- B
+ gpio          3  [ + ]   gpio_eswin            |       |-- C
+ gpio          4  [ + ]   gpio_eswin            |       `-- D
+ video         0  [ + ]   eswin_display         |-- display-subsystem
+ vidconsole    0  [ + ]   vidconsole0           |   `-- display-subsystem.vidconsole0
+ CRTC          0  [ + ]   eswin_dc              |-- osd@502c0000
+ nop           1  [   ]   gpio_led_wrap         |-- leds
+ led           0  [   ]   gpio_led              |   `-- gpio-84
+ bootstd       0  [ + ]   bootstd_drv           |-- bootstd
+ bootmeth      0  [ + ]   bootmeth_extlinux     |   |-- extlinux
+ bootmeth      1  [ + ]   bootmeth_script       |   |-- script
+ bootmeth      2  [ + ]   bootmeth_efi          |   |-- efi
+ bootmeth      3  [ + ]   bootmeth_efi_mgr      |   |-- efi_mgr
+ bootmeth      4  [ + ]   bootmeth_pxe          |   |-- pxe
+ bootmeth      5  [   ]   vbe_simple            |   `-- vbe_simple
+ simple_bus    1  [ + ]   cpu_bus               |-- cpus
+ cpu           0  [ + ]   riscv_cpu             |   |-- cpu@0
+ cpu           1  [ + ]   riscv_cpu             |   |-- cpu@1
+ cpu           2  [ + ]   riscv_cpu             |   |-- cpu@2
+ cpu           3  [ + ]   riscv_cpu             |   `-- cpu@3
+ timer         0  [ + ]   riscv_timer           |       `-- riscv_timer
+ sysreset      0  [   ]   sbi-sysreset          `-- sbi-sysreset
+=> QEMU: Terminated
+root@446a4232eab2:/develop/keystone#
