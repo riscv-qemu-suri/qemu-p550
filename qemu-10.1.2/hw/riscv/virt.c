@@ -1325,6 +1325,11 @@ static uint64_t eic770x_sdhci_vendor_read(void *opaque, hwaddr addr, unsigned si
         return 2;
     case 0x500: /* DWC MSHC PHY_CNFG: PHY_PWRGOOD (bit 1) = 1 */
         return 0x00000002;
+    case 0x52c: /* DWC MSHC EMMC_CTRL_R: CARD_IS_EMMC (bit 0) = 1 */
+        return 0x00000001;
+    case 0x508: /* DWC MSHC DLL_CTRL */
+    case 0x510: /* DWC MSHC DLL_STATUS: LOCK_STS (bit 0) = 1 */
+        return 0x00000001;
     default:
         return 0;
     }
@@ -2167,29 +2172,37 @@ static void virt_machine_init(MachineState *machine)
         memory_region_init_io(pmp_mr, OBJECT(s), &eic770x_zero_ops, s, "eic770x.pmp", 0x1000);
         memory_region_add_subregion_overlap(system_memory, 0x51b48000, pmp_mr, 1);
 
-        /* 5. sdhci0 eMMC (0x50450000): generic-sdhci (0x000-0x0ff) + vendor overlay (0x50450100-0x5045ffff, prio 1) */
+        /* 5. sdhci0 eMMC (0x50450000): generic-sdhci + eMMC card ("emmc") + vendor overlay */
         DeviceState *sdhci0_dev = qdev_new(TYPE_SYSBUS_SDHCI);
-        DriveInfo *sd0_dinfo = drive_get(IF_SD, 0, 0);
-        if (sd0_dinfo) {
-            qdev_prop_set_drive_err(sdhci0_dev, "drive", blk_by_legacy_dinfo(sd0_dinfo), &error_fatal);
-        }
+        qdev_prop_set_uint8(sdhci0_dev, "sd-spec-version", 3);
+        qdev_prop_set_uint64(sdhci0_dev, "capareg", 0x01a0c8b2ULL);
         sysbus_realize_and_unref(SYS_BUS_DEVICE(sdhci0_dev), &error_fatal);
         sysbus_mmio_map(SYS_BUS_DEVICE(sdhci0_dev), 0, 0x50450000);
         sysbus_connect_irq(SYS_BUS_DEVICE(sdhci0_dev), 0, qdev_get_gpio_in(mmio_irqchip, 79));
+        DriveInfo *sd0_dinfo = drive_get(IF_SD, 0, 0);
+        if (sd0_dinfo) {
+            BusState *sd0_bus = qdev_get_child_bus(sdhci0_dev, "sd-bus");
+            DeviceState *card0 = qdev_new("emmc");
+            qdev_prop_set_drive_err(card0, "drive", blk_by_legacy_dinfo(sd0_dinfo), &error_fatal);
+            qdev_realize_and_unref(card0, sd0_bus, &error_fatal);
+        }
 
         MemoryRegion *sdhci0_vnd_mr = g_new(MemoryRegion, 1);
         memory_region_init_io(sdhci0_vnd_mr, OBJECT(s), &eic770x_sdhci_vendor_ops, s, "eic770x.sdhci0_vnd", 0xff00);
         memory_region_add_subregion_overlap(system_memory, 0x50450100, sdhci0_vnd_mr, 1);
 
-        /* 6. sd0 (0x50460000) & d1_sdhci1 (0x70450000): generic-sdhci + vendor overlay */
+        /* 6. sd0 (0x50460000) & d1_sdhci1 (0x70450000): generic-sdhci + SD card + vendor overlay */
         DeviceState *sd0_dev = qdev_new(TYPE_SYSBUS_SDHCI);
-        DriveInfo *sd1_dinfo = drive_get(IF_SD, 0, 1);
-        if (sd1_dinfo) {
-            qdev_prop_set_drive_err(sd0_dev, "drive", blk_by_legacy_dinfo(sd1_dinfo), &error_fatal);
-        }
         sysbus_realize_and_unref(SYS_BUS_DEVICE(sd0_dev), &error_fatal);
         sysbus_mmio_map(SYS_BUS_DEVICE(sd0_dev), 0, 0x50460000);
         sysbus_connect_irq(SYS_BUS_DEVICE(sd0_dev), 0, qdev_get_gpio_in(mmio_irqchip, 80));
+        DriveInfo *sd1_dinfo = drive_get(IF_SD, 0, 1);
+        if (sd1_dinfo) {
+            BusState *sd1_bus = qdev_get_child_bus(sd0_dev, "sd-bus");
+            DeviceState *card1 = qdev_new(TYPE_SD_CARD);
+            qdev_prop_set_drive_err(card1, "drive", blk_by_legacy_dinfo(sd1_dinfo), &error_fatal);
+            qdev_realize_and_unref(card1, sd1_bus, &error_fatal);
+        }
 
         MemoryRegion *sd0_vnd_mr = g_new(MemoryRegion, 1);
         memory_region_init_io(sd0_vnd_mr, OBJECT(s), &eic770x_sdhci_vendor_ops, s, "eic770x.sd0_vnd", 0xff00);
