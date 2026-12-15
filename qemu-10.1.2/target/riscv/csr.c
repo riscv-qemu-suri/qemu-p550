@@ -4347,9 +4347,11 @@ static RISCVException read_satp(CPURISCVState *env, int csrno,
     return RISCV_EXCP_NONE;
 }
 
+extern void eic7700_try_patch_guest_dtb(CPURISCVState *env);
 static RISCVException write_satp(CPURISCVState *env, int csrno,
                                  target_ulong val, uintptr_t ra)
 {
+    eic7700_try_patch_guest_dtb(env);
     if (!riscv_cpu_cfg(env)->mmu) {
         return RISCV_EXCP_NONE;
     }

@@ -1029,16 +1029,35 @@ static const MemoryRegionOps eic770x_ones_ops = {
 
 typedef struct EicDwSpiState {
     SSIBus *bus;
+    qemu_irq irq;
     qemu_irq cs_lines[2];
     uint32_t regs[64];
     uint32_t ctrlr0;
     uint32_t ctrlr1;
     uint32_t ssienr;
     uint32_t ser;
+    uint32_t imr;
     uint32_t rx_fifo[DWSPI_FIFO_SIZE];
     uint32_t rx_head;
     uint32_t rx_tail;
 } EicDwSpiState;
+
+static void eic_dwspi_update_irq(EicDwSpiState *s)
+{
+    if (!s->irq) {
+        return;
+    }
+    uint32_t risr = 0;
+    if (s->ssienr & 1) {
+        /* TXEI (bit 0): TX FIFO is always empty immediately after write */
+        risr |= 0x01;
+        if ((s->rx_tail - s->rx_head) > 0) {
+            /* RXFI (bit 4): RX FIFO has data */
+            risr |= 0x10;
+        }
+    }
+    qemu_set_irq(s->irq, (risr & s->imr) ? 1 : 0);
+}
 
 static void eic_dwspi_sync_cs(EicDwSpiState *s)
 {
@@ -1135,15 +1154,32 @@ static uint64_t eic770x_dwspi_read(void *opaque, hwaddr addr, unsigned size)
         return rx_avail;
     case 0x28: /* SR: TF_NOT_FULL (bit 1) | TF_EMPT (bit 2) | RF_NOT_EMPT (bit 3) */
         return 0x06 | (rx_avail > 0 ? 0x08 : 0x00);
+    case 0x2c: /* IMR */
+        return s->imr;
     case 0x30: /* ISR */
+        {
+            uint32_t risr = (s->ssienr & 1) ? (0x01 | (rx_avail > 0 ? 0x10 : 0x00)) : 0;
+            return risr & s->imr;
+        }
     case 0x34: /* RISR */
-        return 0x01;
+        return (s->ssienr & 1) ? (0x01 | (rx_avail > 0 ? 0x10 : 0x00)) : 0;
+    case 0x38: /* TXOICR */
+    case 0x3c: /* RXOICR */
+    case 0x40: /* RXUICR */
+    case 0x44: /* MSTICR */
+    case 0x48: /* ICR */
+        eic_dwspi_update_irq(s);
+        return 0;
     case 0x58: /* IDR */
         return 0x55100000;
     case 0x5c: /* SSI_VERSION_ID */
         return 0x3430312a;
     case 0x60: /* DR (Read from RX FIFO) */
-        return eic_dwspi_pop_rx(s);
+        {
+            uint32_t v = eic_dwspi_pop_rx(s);
+            eic_dwspi_update_irq(s);
+            return v;
+        }
     default:
         if ((off >> 2) < 64) {
             return s->regs[off >> 2];
@@ -1180,6 +1216,11 @@ static void eic770x_dwspi_write(void *opaque, hwaddr addr, uint64_t val, unsigne
         s->ser = (uint32_t)val;
         eic_dwspi_sync_cs(s);
         eic_dwspi_clock_rx_only(s);
+        eic_dwspi_update_irq(s);
+        break;
+    case 0x2c: /* IMR */
+        s->imr = (uint32_t)val;
+        eic_dwspi_update_irq(s);
         break;
     case 0x60: /* DR (Write TX -> transfer on SSIBus) */
         {
@@ -1195,6 +1236,7 @@ static void eic770x_dwspi_write(void *opaque, hwaddr addr, uint64_t val, unsigne
                     eic_dwspi_push_rx(s, eic_dwspi_xfer_word(s, 0xff, fbytes));
                 }
             }
+            eic_dwspi_update_irq(s);
         }
         break;
     default:
@@ -1318,6 +1360,31 @@ static const MemoryRegionOps eic770x_zero_ops = {
     .read = eic770x_zero_read, .write = eic770x_dummy_write,
     .endianness = DEVICE_LITTLE_ENDIAN, .valid = { .min_access_size = 1, .max_access_size = 8 },
 };
+static DeviceState *eic770x_sdhci0_dev;
+
+static uint64_t eic770x_hsp_csr_read(void *opaque, hwaddr addr, unsigned size)
+{
+    return 0;
+}
+
+static void eic770x_hsp_csr_write(void *opaque, hwaddr addr, uint64_t val, unsigned size)
+{
+    /* Only switch sdhci0 to 64-bit ADMA2/SDMA when Linux kernel (MMU enabled: satp != 0) probes eMMC */
+    if ((addr == 0x508 || addr == 0x50c) && eic770x_sdhci0_dev && current_cpu) {
+        RISCVCPU *rcpu = RISCV_CPU(current_cpu);
+        if (rcpu->env.satp != 0) {
+            /* Keep PIO mode: do not enable ADMA2/SDMA/64-bit */
+        }
+    }
+}
+
+static const MemoryRegionOps eic770x_hsp_csr_ops = {
+    .read = eic770x_hsp_csr_read,
+    .write = eic770x_hsp_csr_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid = { .min_access_size = 1, .max_access_size = 4 },
+};
+
 static uint64_t eic770x_sdhci_vendor_read(void *opaque, hwaddr addr, unsigned size)
 {
     switch ((addr + 0x100) & 0xfff) {
@@ -1334,8 +1401,11 @@ static uint64_t eic770x_sdhci_vendor_read(void *opaque, hwaddr addr, unsigned si
         return 0;
     }
 }
+static void eic770x_sdhci_vendor_write(void *opaque, hwaddr addr, uint64_t val, unsigned size)
+{
+}
 static const MemoryRegionOps eic770x_sdhci_vendor_ops = {
-    .read = eic770x_sdhci_vendor_read, .write = eic770x_dummy_write,
+    .read = eic770x_sdhci_vendor_read, .write = eic770x_sdhci_vendor_write,
     .endianness = DEVICE_LITTLE_ENDIAN, .valid = { .min_access_size = 1, .max_access_size = 4 },
 };
 static uint64_t eic770x_dwuart_ext_read(void *opaque, hwaddr addr, unsigned size)
@@ -1373,7 +1443,8 @@ static void create_fdt_eic770x_peripherals(RISCVVirtState *s, const MemMapEntry 
         qemu_fdt_setprop_cell(ms->fdt, eic_uart_name, "clock-frequency", 200000000);
         qemu_fdt_setprop_cell(ms->fdt, eic_uart_name, "interrupt-parent", irq_mmio_phandle);
         qemu_fdt_setprop_cell(ms->fdt, eic_uart_name, "interrupts", EIC_UART0_IRQ);
-        qemu_fdt_setprop_string(ms->fdt, "/chosen", "stdout-path", eic_uart_name);
+        g_autofree char *stdout_path = g_strdup_printf("%s:115200n8", eic_uart_name);
+        qemu_fdt_setprop_string(ms->fdt, "/chosen", "stdout-path", stdout_path);
     }
     gpio_name = g_strdup_printf("/soc/gpio@%lx", (long)memmap[VIRT_GPIO].base);
     qemu_fdt_add_subnode(ms->fdt, gpio_name);
@@ -2144,8 +2215,11 @@ static void virt_machine_init(MachineState *machine)
         memory_region_init_io(blocker_mr, OBJECT(s), &eic770x_zero_ops, s, "eic770x.bus_blocker", 0x6000);
         memory_region_add_subregion_overlap(system_memory, 0x200000, blocker_mr, -1);
 
-        /* 2. EIC770X UART0 (0x50900000-0x5090001f serial @ prio 0, +0x20 ext @ prio 1) & UART2 (0x50920000 @ prio 1) */
-        serial_mm_init(system_memory, s->memmap[VIRT_EIC_UART0].base, 2, qdev_get_gpio_in(mmio_irqchip, EIC_UART0_IRQ), 12500000, serial_hd(0), DEVICE_LITTLE_ENDIAN);
+        /* 2. EIC770X UART0 (0x50900000-0x5090001f serial @ prio 1, +0x20 ext @ prio 1) & UART2 (0x50920000 @ prio 1) */
+        SerialMM *eic_uart0 = serial_mm_init(system_memory, s->memmap[VIRT_EIC_UART0].base, 2, qdev_get_gpio_in(mmio_irqchip, EIC_UART0_IRQ), 12500000, serial_hd(0), DEVICE_LITTLE_ENDIAN);
+        MemoryRegion *uart0_mr = sysbus_mmio_get_region(SYS_BUS_DEVICE(eic_uart0), 0);
+        memory_region_del_subregion(system_memory, uart0_mr);
+        memory_region_add_subregion_overlap(system_memory, s->memmap[VIRT_EIC_UART0].base, uart0_mr, 1);
         MemoryRegion *dwuart_ext_mr = g_new(MemoryRegion, 1);
         memory_region_init_io(dwuart_ext_mr, OBJECT(s), &eic770x_dwuart_ext_ops, s, "eic770x.dwuart_ext", s->memmap[VIRT_EIC_UART0].size - 0x20);
         memory_region_add_subregion_overlap(system_memory, s->memmap[VIRT_EIC_UART0].base + 0x20, dwuart_ext_mr, 1);
@@ -2172,10 +2246,43 @@ static void virt_machine_init(MachineState *machine)
         memory_region_init_io(pmp_mr, OBJECT(s), &eic770x_zero_ops, s, "eic770x.pmp", 0x1000);
         memory_region_add_subregion_overlap(system_memory, 0x51b48000, pmp_mr, 1);
 
+        /* Private L2 Cache PMU dummy MMIO (0x00104000 - 0x00113fff: pl2@104000..110000) */
+        MemoryRegion *pl2_pmu_mr = g_new(MemoryRegion, 1);
+        memory_region_init_io(pl2_pmu_mr, OBJECT(s), &eic770x_zero_ops, s, "eic770x.pl2_pmu", 0x10000);
+        memory_region_add_subregion_overlap(system_memory, 0x00104000, pl2_pmu_mr, 1);
+
+        /* SiFive Bus Error Unit dummy MMIO (0x01700000 - 0x01703fff: hart0..hart3) */
+        MemoryRegion *beu_mr = g_new(MemoryRegion, 1);
+        memory_region_init_io(beu_mr, OBJECT(s), &eic770x_zero_ops, s, "eic770x.beu", 0x4000);
+        memory_region_add_subregion_overlap(system_memory, 0x01700000, beu_mr, 1);
+
+        /* EIC7700X non-cached physical memory aliases for dma-noncoherent drivers (PCIe MSI etc.) */
+        uint64_t ram_sz = memory_region_size(machine->ram);
+        MemoryRegion *ram_alias_64g = g_new(MemoryRegion, 1);
+        memory_region_init_alias(ram_alias_64g, OBJECT(s), "eic770x.ram_alias_64g", machine->ram, 0, ram_sz);
+        memory_region_add_subregion_overlap(system_memory, 0x1000000000ULL, ram_alias_64g, 1);
+
+        MemoryRegion *ram_alias_256g = g_new(MemoryRegion, 1);
+        memory_region_init_alias(ram_alias_256g, OBJECT(s), "eic770x.ram_alias_256g", machine->ram, 0, ram_sz);
+        memory_region_add_subregion_overlap(system_memory, 0x4000000000ULL, ram_alias_256g, 1);
+
+        MemoryRegion *ram_alias_768g = g_new(MemoryRegion, 1);
+        memory_region_init_alias(ram_alias_768g, OBJECT(s), "eic770x.ram_alias_768g", machine->ram, 0, ram_sz);
+        memory_region_add_subregion_overlap(system_memory, 0xc000000000ULL, ram_alias_768g, 1);
+
+        /* emmc_dma_alias removed: DTB dma-ranges already stripped */
+
+        /* EIC7700X PLIC extended context region (0x0c600000 - 0x0fffffff) to avoid OpenSBI store fault */
+        MemoryRegion *plic_ext_mr = g_new(MemoryRegion, 1);
+        memory_region_init_io(plic_ext_mr, OBJECT(s), &eic770x_zero_ops, s, "eic770x.plic_ext", 0x03a00000);
+        memory_region_add_subregion_overlap(system_memory, 0x0c600000, plic_ext_mr, 0);
+
         /* 5. sdhci0 eMMC (0x50450000): generic-sdhci + eMMC card ("emmc") + vendor overlay */
         DeviceState *sdhci0_dev = qdev_new(TYPE_SYSBUS_SDHCI);
-        qdev_prop_set_uint8(sdhci0_dev, "sd-spec-version", 3);
-        qdev_prop_set_uint64(sdhci0_dev, "capareg", 0x01a0c8b2ULL);
+        qdev_prop_set_uint8(sdhci0_dev, "sd-spec-version", 2);
+        qdev_prop_set_uint64(sdhci0_dev, "capareg", 0x010032b2ULL);
+        object_property_set_link(OBJECT(sdhci0_dev), "dma", OBJECT(system_memory), &error_fatal);
+        eic770x_sdhci0_dev = sdhci0_dev;
         sysbus_realize_and_unref(SYS_BUS_DEVICE(sdhci0_dev), &error_fatal);
         sysbus_mmio_map(SYS_BUS_DEVICE(sdhci0_dev), 0, 0x50450000);
         sysbus_connect_irq(SYS_BUS_DEVICE(sdhci0_dev), 0, qdev_get_gpio_in(mmio_irqchip, 79));
@@ -2190,6 +2297,11 @@ static void virt_machine_init(MachineState *machine)
         MemoryRegion *sdhci0_vnd_mr = g_new(MemoryRegion, 1);
         memory_region_init_io(sdhci0_vnd_mr, OBJECT(s), &eic770x_sdhci_vendor_ops, s, "eic770x.sdhci0_vnd", 0xff00);
         memory_region_add_subregion_overlap(system_memory, 0x50450100, sdhci0_vnd_mr, 1);
+
+        /* HSP SP Top CSR (0x50440000 - 0x50441fff): detect Linux eMMC probe before sdhci_add_host() */
+        MemoryRegion *hsp_csr_mr = g_new(MemoryRegion, 1);
+        memory_region_init_io(hsp_csr_mr, OBJECT(s), &eic770x_hsp_csr_ops, s, "eic770x.hsp_csr", 0x2000);
+        memory_region_add_subregion_overlap(system_memory, 0x50440000, hsp_csr_mr, 1);
 
         /* 6. sd0 (0x50460000) & d1_sdhci1 (0x70450000): generic-sdhci + SD card + vendor overlay */
         DeviceState *sd0_dev = qdev_new(TYPE_SYSBUS_SDHCI);
@@ -2269,6 +2381,7 @@ static void virt_machine_init(MachineState *machine)
         /* Overlay full DesignWare SPI (dw_spi) MMIO @ 0x50810000 (prio 1) over SSIBus */
         EicDwSpiState *dwspi = g_new0(EicDwSpiState, 1);
         dwspi->bus = (SSIBus *)spi_bus;
+        dwspi->irq = qdev_get_gpio_in(mmio_irqchip, 91);
         dwspi->cs_lines[0] = qdev_get_gpio_in_named(flash_dev, SSI_GPIO_CS, 0);
         dwspi->cs_lines[1] = qdev_get_gpio_in_named(tpm_dev, SSI_GPIO_CS, 0);
         eic_dwspi_sync_cs(dwspi);
