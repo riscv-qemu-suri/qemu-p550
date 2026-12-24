@@ -140,10 +140,10 @@ static bool try_patch_at_addr(uint64_t dtb_addr)
         if (bootargs) {
             has_bootargs = true;
             if (!strstr(bootargs, "console=ttyS0")) {
-                char *new_args = g_strdup_printf("%s rw console=ttyS0,115200 systemd.mask=boot-efi.mount systemd.mask=systemd-timesyncd.service systemd.mask=snapd.service systemd.mask=snapd.seeded.service systemd.mask=snapd.apparmor.service systemd.unit=multi-user.target", bootargs);
+                char *new_args = g_strdup_printf("%s rw console=ttyS0,115200 systemd.default_device_timeout_sec=600s systemd.mask=boot-efi.mount systemd.mask=systemd-timesyncd.service systemd.mask=snapd.service systemd.mask=snapd.seeded.service systemd.mask=snapd.apparmor.service systemd.unit=multi-user.target", bootargs);
                 fdt_setprop_string(fdt, chosen_off, "bootargs", new_args);
                 g_free(new_args);
-                info_report("eic7700-dtb: appended console=ttyS0,115200 systemd.show_status=1 systemd.log_target=console systemd.journald.forward_to_console=1 systemd.log_color=0 systemd.log_level=info systemd.default_timeout_start_sec=15s");
+                info_report("eic7700-dtb: appended console=ttyS0,115200 systemd.default_device_timeout_sec=600s ...");
             }
         }
     }
